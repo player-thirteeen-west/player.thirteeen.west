@@ -1,0 +1,1060 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Tiny Wings flight model</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Marcellus&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --linen:#EDD5C0; --pool:#B3D9E0; --euc:#92ADA4; --lemonade:#F2D6A1; --limon:#F1A805;
+  --ink:#33453F; --ink-soft:#5E736B; --euc-deep:#5F7A71; --limon-deep:#B67E00;
+  --bg:#E9F1EF;
+  --glass:rgba(255,255,255,.44); --glass-strong:rgba(255,255,255,.64); --glass-edge:rgba(255,255,255,.78);
+  --glass-line:rgba(95,122,113,.16);
+  --shadow:0 24px 60px -28px rgba(55,88,80,.45);
+  --track:rgba(95,122,113,.22);
+  --blob-opacity:.9;
+  --display:"Marcellus","Cormorant Garamond",Georgia,"Times New Roman",serif;
+  --body:"Manrope","Segoe UI",system-ui,-apple-system,Helvetica,Arial,sans-serif;
+  color-scheme:light;
+  box-sizing:border-box;
+  padding-top:env(safe-area-inset-top,0px);
+  padding-bottom:env(safe-area-inset-bottom,0px);
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --ink:#E6EEEB; --ink-soft:#AFC3BC; --euc-deep:#A9C5BB; --limon-deep:#F6C24A;
+    --bg:#172220;
+    --glass:rgba(32,46,43,.52); --glass-strong:rgba(38,55,51,.74); --glass-edge:rgba(255,255,255,.13);
+    --glass-line:rgba(178,205,196,.14);
+    --shadow:0 24px 60px -28px rgba(0,0,0,.7);
+    --track:rgba(178,205,196,.22);
+    --blob-opacity:.32;
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --ink:#E6EEEB; --ink-soft:#AFC3BC; --euc-deep:#A9C5BB; --limon-deep:#F6C24A;
+  --bg:#172220;
+  --glass:rgba(32,46,43,.52); --glass-strong:rgba(38,55,51,.74); --glass-edge:rgba(255,255,255,.13);
+  --glass-line:rgba(178,205,196,.14);
+  --shadow:0 24px 60px -28px rgba(0,0,0,.7);
+  --track:rgba(178,205,196,.22);
+  --blob-opacity:.32;
+  color-scheme:dark;
+}
+*,*::before,*::after{box-sizing:inherit}
+[hidden]{display:none!important}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--body);font-size:15px;line-height:1.55;-webkit-font-smoothing:antialiased;min-height:100%}
+.backdrop{position:fixed;inset:0;z-index:0;overflow:hidden;pointer-events:none}
+.blob{position:absolute;border-radius:50%;filter:blur(70px);opacity:var(--blob-opacity)}
+.b1{width:52vw;height:52vw;left:-12vw;top:-18vw;background:var(--pool)}
+.b2{width:38vw;height:38vw;right:-8vw;top:8vh;background:var(--lemonade)}
+.b3{width:44vw;height:44vw;left:22vw;top:60vh;background:var(--euc);opacity:calc(var(--blob-opacity)*.7)}
+.b4{width:30vw;height:30vw;right:6vw;top:120vh;background:var(--linen)}
+.b5{width:16vw;height:16vw;right:24vw;top:22vh;background:var(--limon);opacity:calc(var(--blob-opacity)*.35)}
+
+.wrap{position:relative;z-index:1;max-width:1240px;margin:0 auto;padding:40px 24px 64px}
+.glass{background:var(--glass);border:1px solid var(--glass-edge);backdrop-filter:blur(22px) saturate(1.35);-webkit-backdrop-filter:blur(22px) saturate(1.35);box-shadow:var(--shadow)}
+
+.masthead{display:grid;grid-template-columns:1fr auto;gap:12px 32px;align-items:end;margin-bottom:26px}
+h1{font-family:var(--display);font-weight:400;font-size:clamp(44px,7vw,84px);line-height:.95;letter-spacing:-.01em;margin:0}
+h1 small{display:block;font-size:.34em;letter-spacing:.01em;color:var(--ink-soft);margin-top:10px}
+.lede{max-width:56ch;margin:14px 0 0;color:var(--ink-soft)}
+.constants{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}
+.const{padding:8px 14px;border-radius:999px;font-size:13px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.const b{font-weight:600}
+
+.stage{border-radius:30px;padding:14px;position:relative}
+.stage-scroll{overflow-x:auto;border-radius:20px;-webkit-overflow-scrolling:touch}
+#scene{display:block;width:100%;min-width:660px;border-radius:20px;cursor:crosshair;touch-action:pan-x}
+.hover-chip{position:absolute;pointer-events:none;padding:8px 12px;border-radius:14px;font-size:12.5px;line-height:1.45;font-variant-numeric:tabular-nums;background:var(--glass-strong);border:1px solid var(--glass-edge);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);white-space:nowrap;z-index:3}
+.stage-bar{display:flex;flex-wrap:wrap;align-items:center;gap:14px 22px;padding:14px 8px 4px}
+.play{display:inline-flex;align-items:center;gap:10px;padding:11px 20px 11px 16px;border-radius:999px;border:0;background:var(--limon);color:#3a2a00;font:600 14px var(--body);cursor:pointer;box-shadow:0 10px 24px -12px rgba(241,168,5,.9)}
+.play:hover{filter:brightness(1.04)}
+.play:disabled{opacity:.5;cursor:not-allowed}
+.play svg{width:14px;height:14px}
+.transport{display:flex;gap:8px;align-items:center}
+.btn.reset{display:inline-flex;align-items:center;gap:8px;padding:10px 16px}
+.btn.reset svg{width:14px;height:14px}
+.toggles{display:flex;flex-wrap:wrap;gap:8px;margin-left:auto}
+.toggle{display:inline-flex;align-items:center;gap:8px;padding:7px 13px;border-radius:999px;border:1px solid var(--glass-line);background:var(--glass);font-size:13px;cursor:pointer;user-select:none}
+.toggle input{accent-color:var(--euc-deep);margin:0}
+.inline-slider{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--ink-soft)}
+.inline-slider input{width:120px}
+
+.flight,.landing{margin-top:18px}
+.panel-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 18px;margin-bottom:16px}
+.panel-head .sub{margin:0}
+.flight-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px 34px}
+.flight-grid .field{margin-bottom:0}
+.path-fns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:20px;padding-top:18px;border-top:1px solid var(--glass-line)}
+.fn-tile{padding:16px 18px;border-radius:18px;background:var(--glass-strong);border:1px solid var(--glass-edge);display:flex;flex-direction:column;gap:8px;min-width:0}
+.fn-tile.dive{background:color-mix(in srgb,var(--limon) 14%,var(--glass-strong))}
+.fn-eq{font-family:var(--display);font-size:19px;line-height:1.45;overflow-x:auto;white-space:nowrap;padding-bottom:2px}
+.fn-eq.none{font-family:var(--body);font-size:14px;color:var(--ink-soft);white-space:normal}
+.fn-dr{display:flex;flex-wrap:wrap;gap:6px 10px;font-size:13.5px;font-variant-numeric:tabular-nums}
+.fn-dr span{padding:4px 11px;border-radius:999px;background:var(--glass);border:1px solid var(--glass-line)}
+.fn-dr b{font-weight:600;margin-right:4px}
+.tiles{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
+.results{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:10px}
+.tile{position:relative;padding:16px 16px 14px;border-radius:18px;background:var(--glass-strong);border:1px solid var(--glass-edge);display:flex;flex-direction:column;gap:6px;min-width:0}
+.tile.key{background:color-mix(in srgb,var(--lemonade) 45%,var(--glass-strong))}
+.tile.result{background:color-mix(in srgb,var(--limon) 16%,var(--glass-strong))}
+.step{position:absolute;top:12px;right:14px;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font:600 11.5px var(--body);color:var(--ink-soft);border:1px solid var(--glass-line)}
+.t-label{font-size:13px;color:var(--ink-soft);padding-right:26px}
+.t-val{font-weight:700;font-size:24px;line-height:1.15;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.t-val small{font-weight:500;font-size:13px;color:var(--ink-soft);margin-left:3px}
+.t-val.big{font-size:40px}
+.t-pair{font-size:19px}
+#tPos{font-size:22px;white-space:nowrap}
+.t-note{font-size:12.5px;color:var(--ink-soft);margin-top:-2px}
+.t-pair span{display:block}
+.t-pair em{font-style:normal;font-weight:500;font-size:13px;color:var(--ink-soft);margin-right:6px}
+.t-eq{font-family:var(--display);font-size:16px;line-height:1.45;color:var(--ink);padding:8px 0 10px;border-bottom:1px solid var(--glass-line);overflow-x:auto}
+.t-eq + .t-val{margin-top:auto;padding-top:4px}
+.t-val{font-size:26px}
+.t-eq span{display:block;white-space:nowrap}
+.t-eq span.cont{padding-left:1.1em}
+.t-eq .dim{color:var(--ink-soft)}
+details.extra{margin-top:16px;border-top:1px solid var(--glass-line);padding-top:12px}
+details.extra summary{cursor:pointer;font-weight:600;font-size:14px;list-style:none;display:inline-flex;align-items:center;gap:8px;padding:8px 14px;border-radius:999px;border:1px solid var(--glass-line);background:var(--glass)}
+details.extra summary::-webkit-details-marker{display:none}
+details.extra summary::before{content:"+";color:var(--limon-deep);font-size:16px;line-height:1}
+details.extra[open] summary::before{content:"\2212"}
+.extra-sub{margin:12px 0 10px}
+.metrics{grid-template-columns:repeat(auto-fill,minmax(200px,1fr))!important}
+.panel{border-radius:24px;padding:24px}
+h2{font-family:var(--display);font-weight:400;font-size:28px;line-height:1.1;margin:0 0 4px}
+.sub{color:var(--ink-soft);margin:0 0 18px;font-size:14px}
+
+.field{margin-bottom:22px}
+.field-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-bottom:8px}
+.field-head label{font-weight:600;font-size:14px}
+.val{font-family:var(--display);font-size:24px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.val small{font-family:var(--body);font-size:12px;color:var(--ink-soft);margin-left:3px}
+.hint{font-size:12.5px;color:var(--ink-soft);margin-top:6px;min-height:1.4em}
+.chips{display:flex;gap:6px;margin-top:10px;flex-wrap:wrap}
+.chip{border:1px solid var(--glass-line);background:var(--glass);color:var(--ink);border-radius:999px;padding:5px 12px;font:600 12.5px var(--body);cursor:pointer}
+.chip[aria-pressed="true"]{background:var(--lemonade);color:#4a3a14;border-color:transparent}
+
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:28px;background:transparent;margin:0}
+input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:99px;background:linear-gradient(90deg,var(--limon) 0 var(--fill,50%),var(--track) var(--fill,50%) 100%)}
+input[type=range]::-moz-range-track{height:6px;border-radius:99px;background:var(--track)}
+input[type=range]::-moz-range-progress{height:6px;border-radius:99px;background:var(--limon)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;margin-top:-8px;border-radius:50%;background:#fff;border:2px solid var(--limon);box-shadow:0 4px 12px -4px rgba(0,0,0,.35)}
+input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;background:#fff;border:2px solid var(--limon)}
+:focus-visible{outline:2px solid var(--euc-deep);outline-offset:3px;border-radius:8px}
+
+.status{padding:12px 16px;border-radius:16px;background:var(--glass-strong);border:1px solid var(--glass-edge);font-size:14px;margin-bottom:18px}
+.status b{font-weight:600}
+.status.warn{background:color-mix(in srgb,var(--lemonade) 55%,transparent)}
+.hero{display:flex;flex-wrap:wrap;gap:8px 36px;align-items:flex-end;padding:4px 2px 18px;border-bottom:1px solid var(--glass-line);margin-bottom:16px}
+.hero-num{font-family:var(--display);font-size:clamp(46px,6vw,64px);line-height:1;font-variant-numeric:tabular-nums}
+.hero-num small{font-family:var(--body);font-size:15px;color:var(--ink-soft);margin-left:6px}
+.hero-label{font-size:13px;color:var(--ink-soft);margin-top:6px}
+.ratio-bar{height:8px;border-radius:99px;background:var(--track);width:180px;overflow:hidden;margin-top:10px}
+.ratio-bar span{display:block;height:100%;background:var(--limon);border-radius:99px;transition:width .25s ease}
+.metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.metric{padding:12px 14px;border-radius:16px;background:var(--glass);border:1px solid var(--glass-line)}
+.metric dt{font-size:12.5px;color:var(--ink-soft);margin-bottom:2px}
+.metric dd{margin:0;font-size:19px;font-weight:600;font-variant-numeric:tabular-nums}
+.metric dd small{font-size:12.5px;font-weight:500;color:var(--ink-soft);margin-left:4px}
+.metric.key{background:color-mix(in srgb,var(--lemonade) 40%,transparent)}
+
+.trials{margin-top:18px}
+.trial-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:16px}
+.numfield{display:flex;flex-direction:column;gap:6px;padding:12px 14px;border-radius:16px;background:var(--glass);border:1px solid var(--glass-line)}
+.numfield span{font-size:12.5px;color:var(--ink-soft)}
+.numfield .row{display:flex;gap:6px;align-items:center}
+.numfield input{width:100%;min-width:0;border:1px solid var(--glass-line);background:var(--glass-strong);color:var(--ink);border-radius:10px;padding:8px 10px;font:500 15px var(--body);font-variant-numeric:tabular-nums}
+.numfield .row em{font-style:normal;font-size:12px;color:var(--ink-soft)}
+.actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:18px}
+.btn{border:1px solid var(--glass-line);background:var(--glass-strong);color:var(--ink);border-radius:999px;padding:10px 18px;font:600 14px var(--body);cursor:pointer}
+.btn.primary{background:var(--euc-deep);color:#fff;border-color:transparent}
+:root[data-theme="dark"] .btn.primary{color:#13201d}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .btn.primary{color:#13201d}}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.count{font-size:13px;color:var(--ink-soft);margin-left:4px}
+.msg{font-size:13px;color:var(--ink-soft);min-height:1.3em}
+.summary{padding:14px 16px;border-radius:16px;background:color-mix(in srgb,var(--lemonade) 45%,transparent);border:1px solid var(--glass-edge);margin-bottom:16px;font-size:14px}
+.summary[hidden]{display:none}
+
+.top-wrap{margin-bottom:20px}
+.top-wrap h3{font-family:var(--display);font-weight:400;font-size:21px;margin:0 0 8px}
+.mini-scroll{overflow-x:auto;border-radius:16px;border:1px solid var(--glass-line);background:var(--glass-strong)}
+table.mini td,table.mini th{padding:9px 12px}
+table.mini thead th{cursor:default;background:transparent;backdrop-filter:none;-webkit-backdrop-filter:none;position:static}
+table.mini tbody tr:first-child{background:color-mix(in srgb,var(--limon) 22%,transparent);font-weight:600}
+table.mini tbody tr:last-child td{border-bottom:0}
+.heat-wrap{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;margin-bottom:18px}
+.heat-head{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+.heat-head h3{font-family:var(--display);font-weight:400;font-size:21px;margin:0}
+.seg{display:inline-flex;padding:4px;border-radius:999px;background:var(--glass);border:1px solid var(--glass-line);gap:2px;flex-wrap:wrap}
+.seg button{border:0;background:transparent;color:var(--ink);border-radius:999px;padding:6px 12px;font:600 12.5px var(--body);cursor:pointer}
+.seg button[aria-pressed="true"]{background:var(--glass-strong);box-shadow:0 2px 8px -4px rgba(0,0,0,.25)}
+.heat-scroll{overflow-x:auto;border-radius:16px}
+#heat{display:block;width:100%;min-width:520px;cursor:pointer;border-radius:16px}
+.legend{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;font-size:12.5px;color:var(--ink-soft)}
+.legend .ramp{width:160px;height:10px;border-radius:99px;background:linear-gradient(90deg,#6E8B81,#B9C9B6,#F2D6A1,#F1A805)}
+.legend .sw{display:inline-block;width:14px;height:14px;border-radius:4px;vertical-align:-2px;margin-right:6px}
+.heat-note{font-size:13px;min-height:1.4em;font-variant-numeric:tabular-nums}
+
+.table-scroll{max-height:520px;overflow:auto;border-radius:16px;border:1px solid var(--glass-line);background:var(--glass)}
+table{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:tabular-nums}
+th,td{padding:8px 10px;text-align:right;white-space:nowrap;border-bottom:1px solid var(--glass-line)}
+th:first-child,td:first-child{text-align:left}
+td.txt,th.txt{text-align:left}
+thead th{position:sticky;top:0;background:var(--glass-strong);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);font-weight:600;cursor:pointer;z-index:1}
+thead th[aria-sort="ascending"]::after{content:" \2191"}
+thead th[aria-sort="descending"]::after{content:" \2193"}
+tbody tr{cursor:pointer}
+tbody tr:hover{background:color-mix(in srgb,var(--pool) 30%,transparent)}
+tbody tr.best{background:color-mix(in srgb,var(--limon) 22%,transparent)}
+.pill{display:inline-block;padding:1px 8px;border-radius:99px;font-size:11.5px;font-weight:600}
+.pill.landed{background:color-mix(in srgb,var(--euc) 40%,transparent)}
+.pill.stuck{background:color-mix(in srgb,var(--linen) 80%,transparent);color:#6b5440}
+.pill.cleared{background:color-mix(in srgb,var(--pool) 70%,transparent);color:#2f5560}
+.empty{padding:28px;text-align:center;color:var(--ink-soft)}
+textarea.csv{width:100%;height:140px;margin-top:10px;border-radius:12px;border:1px solid var(--glass-line);background:var(--glass-strong);color:var(--ink);font:12px/1.4 ui-monospace,Menlo,Consolas,monospace;padding:10px}
+
+details.method{margin-top:18px}
+details.method summary{cursor:pointer;font-family:var(--display);font-size:24px;list-style:none}
+details.method summary::-webkit-details-marker{display:none}
+details.method summary::before{content:"+";display:inline-block;width:1.1em;color:var(--limon-deep)}
+details.method[open] summary::before{content:"\2212"}
+.method-body{columns:2 340px;column-gap:36px;margin-top:14px;font-size:14.5px}
+.method-body p{margin:0 0 12px;break-inside:avoid}
+.eq{font-family:var(--display);font-size:16px}
+footer{margin-top:26px;font-size:12.5px;color:var(--ink-soft);text-align:center}
+
+@media (max-width:1100px){
+  .tiles{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media (max-width:960px){
+  .flight-grid{grid-template-columns:1fr}
+  .path-fns{grid-template-columns:1fr}
+  .tiles{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .trial-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .masthead{grid-template-columns:1fr}
+  .constants{justify-content:flex-start}
+}
+@media (max-width:560px){
+  .wrap{padding:24px 14px 48px}
+  .panel{padding:18px}
+  .tiles,.results{grid-template-columns:1fr}
+  .t-val.big{font-size:32px}
+  .trial-grid{grid-template-columns:1fr}
+  .toggles{margin-left:0}
+}
+@media (prefers-reduced-motion: reduce){ .ratio-bar span{transition:none} }
+</style>
+</head>
+<body>
+<div class="backdrop" aria-hidden="true"><span class="blob b1"></span><span class="blob b2"></span><span class="blob b3"></span><span class="blob b4"></span><span class="blob b5"></span></div>
+
+<main class="wrap">
+  <header class="masthead">
+    <div>
+      <h1>Tiny Wings<small>Flight model for hills</small></h1>
+      <p class="lede">Pick where the bird leaves the hill, how fast it's going and when the dive starts. The model traces the flight, finds the landing, and measures how well the bird's angle matches the slope it lands on.</p>
+    </div>
+    <div class="constants" aria-label="Fixed constants">
+      <span class="const glass">Gravity <b>9.81 m/s²</b></span>
+      <span class="const glass">Dive downforce <b>10 m/s²</b></span>
+      <span class="const glass">Mass <b>1 kg</b></span>
+    </div>
+  </header>
+
+  <section class="stage glass" aria-label="Terrain and flight path">
+    <div class="stage-scroll" id="stageScroll"><canvas id="scene" role="img" aria-label="Terrain with lettered peaks and troughs, and the bird's flight path"></canvas></div>
+    <div id="hoverChip" class="hover-chip" hidden></div>
+    <div class="stage-bar">
+      <div class="transport"><button class="play" id="playBtn" type="button"><svg viewBox="0 0 14 14" aria-hidden="true"><path id="playIcon" d="M2 1.2v11.6L12.6 7z" fill="currentColor"/></svg><span id="playLabel">Play flight</span></button><button class="btn reset" id="resetBtn" type="button"><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M7 2.2a4.8 4.8 0 1 1-4.5 3.1" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M1.4 1.6l1.3 3.9 3.8-1.4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>Reset</button></div>
+      <div class="inline-slider"><label for="speedMul">Playback</label><input type="range" id="speedMul" min="0.1" max="1.5" step="0.05" value="0.5"><span id="speedMulVal">0.5×</span></div>
+      <div class="toggles">
+        <label class="toggle"><input type="checkbox" id="tgFn" checked> Function names</label>
+        <label class="toggle"><input type="checkbox" id="tgTan" checked> Landing tangents</label>
+        <label class="toggle"><input type="checkbox" id="tgGrid" checked> Grid</label>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel glass flight" aria-label="Flight controls">
+    <div class="panel-head">
+      <h2>Flight</h2>
+      <p class="sub">Drag to change the flight. Arrow keys nudge in small steps.</p>
+    </div>
+    <div class="flight-grid">
+      <div class="field">
+        <div class="field-head"><label for="v0">Starting speed, v₀</label><span class="val" id="v0Val">10.0<small>m/s</small></span></div>
+        <input type="range" id="v0" min="1" max="15" step="0.1" value="10">
+        <div class="hint" id="v0Hint"></div>
+      </div>
+      <div class="field">
+        <div class="field-head"><label for="tau">Dive onset, τ</label><span class="val" id="tauVal">0.50<small>s</small></span></div>
+        <input type="range" id="tau" min="0" max="2.5" step="0.01" value="0.5">
+        <div class="hint" id="tauHint"></div>
+      </div>
+      <div class="field">
+        <div class="field-head"><label for="x0">Lift-off point, x₀</label><span class="val" id="x0Val">6.00<small>m</small></span></div>
+        <input type="range" id="x0" min="0" max="19.5" step="0.05" value="6">
+        <div class="chips" role="group" aria-label="Jump to a peak">
+          <button class="chip" type="button" data-x="7">Peak C</button>
+          <button class="chip" type="button" data-x="14">Peak E</button>
+        </div>
+        <div class="hint" id="x0Hint"></div>
+      </div>
+    </div>
+    <div class="path-fns">
+      <div class="fn-tile"><div class="t-label">Bird's function before the dive</div><div class="fn-eq" id="fnPre">–</div><div class="fn-dr" id="fnPreDR"></div></div>
+      <div class="fn-tile dive"><div class="t-label">Bird's function after the dive</div><div class="fn-eq" id="fnPost">–</div><div class="fn-dr" id="fnPostDR"></div></div>
+    </div>
+  </section>
+
+  <section class="panel glass landing" aria-label="Landing measurements">
+    <div class="panel-head">
+      <h2>Landing</h2>
+      <p class="sub">The IA's equations, measured at the moment the bird touches the hill. Retained speed and its ratio follow from θ.</p>
+    </div>
+    <div class="status" id="status" aria-live="polite"></div>
+    <div class="tiles">
+      <div class="tile"><span class="step">1</span><div class="t-label">Landing point</div><div class="t-eq" id="ePos"><span>y<sub>bird</sub>(x<sub>L</sub>) = f(x<sub>L</sub>)</span></div><div class="t-val" id="tPos">–</div><div class="t-note" id="tPosNote"></div></div>
+      <div class="tile"><span class="step">2</span><div class="t-label">Hill gradient, M<sub>hill</sub></div><div class="t-eq" id="eMhill"><span>M<sub>hill</sub> = f′(x<sub>L</sub>)</span></div><div class="t-val" id="tMhill">–</div></div>
+      <div class="tile"><span class="step">3</span><div class="t-label">Bird gradient, M<sub>bird</sub></div><div class="t-eq" id="eMbird"><span>M<sub>bird</sub> = v<sub>y</sub> ÷ v<sub>x</sub></span></div><div class="t-val" id="tMbird">–</div></div>
+      <div class="tile"><span class="step">4</span><div class="t-label">Angles, A<sub>hill</sub> and A<sub>bird</sub></div><div class="t-eq" id="eAng"><span>A<sub>hill</sub> = arctan(M<sub>hill</sub>)</span><span>A<sub>bird</sub> = arctan(M<sub>bird</sub>)</span></div><div class="t-val t-pair" id="tAng">–</div></div>
+      <div class="tile key"><span class="step">5</span><div class="t-label">Angle gap, θ</div><div class="t-eq" id="eTheta"><span>θ = |A<sub>bird</sub> − A<sub>hill</sub>|</span></div><div class="t-val" id="tTheta">–</div></div>
+    </div>
+    <div class="results">
+      <div class="tile result"><span class="step">6</span><div class="t-label">Retained speed</div><div class="t-eq" id="eRet"><span>v<sub>retained</sub> = v<sub>impact</sub> · cos θ</span></div><div class="t-val big" id="tRet">–</div></div>
+      <div class="tile result"><span class="step">7</span><div class="t-label">Retained speed ratio</div><div class="t-eq" id="eRatio"><span>ratio = v<sub>retained</sub> ÷ v<sub>impact</sub></span></div><div class="t-val big" id="tRatio">–</div><div class="ratio-bar" aria-hidden="true"><span id="ratioBar" style="width:0%"></span></div></div>
+    </div>
+    <details class="extra">
+      <summary>Extra from the model</summary>
+      <p class="sub extra-sub">Not part of the IA's working, but calculated along the way.</p>
+      <dl class="metrics">
+        <div class="metric"><dt>Impact speed, v<sub>impact</sub></dt><dd id="mImpact">–</dd></div>
+        <div class="metric"><dt>Launch angle, α</dt><dd id="mAlpha">–</dd></div>
+        <div class="metric"><dt>Launch velocity (vₓ, v<sub>y</sub>)</dt><dd id="mLaunchV">–</dd></div>
+        <div class="metric"><dt>Dive starts at</dt><dd id="mDive">–</dd></div>
+        <div class="metric"><dt>Flight time</dt><dd id="mTime">–</dd></div>
+        <div class="metric"><dt>Highest point</dt><dd id="mApex">–</dd></div>
+        <div class="metric"><dt>Retained ÷ v₀</dt><dd id="mVsLaunch">–</dd></div>
+        <div class="metric"><dt>Downward force</dt><dd id="mForce">–</dd></div>
+        <div class="metric"><dt>Minimum speed to lift off here</dt><dd id="mCrit">–</dd></div>
+        <div class="metric"><dt>Hill curvature at lift-off, f″(x₀)</dt><dd id="mCurv">–</dd></div>
+      </dl>
+    </details>
+  </section>
+  <section class="panel glass trials" aria-label="Trials">
+    <h2>Trials</h2>
+    <p class="sub">Sweep a range of starting speeds and dive onsets from one lift-off point. Every combination becomes a trial.</p>
+    <div class="trial-grid">
+      <div class="numfield"><span>Starting speed v₀ (m/s)</span>
+        <div class="row"><input type="number" id="vFrom" value="1" step="0.1" min="1" max="15" aria-label="Starting speed from"><em>to</em><input type="number" id="vTo" value="15" step="0.1" min="1" max="15" aria-label="Starting speed to"></div></div>
+      <div class="numfield"><span>Speed step (m/s)</span>
+        <div class="row"><input type="number" id="vStep" value="1" step="0.1" min="0.05" aria-label="Starting speed step"></div></div>
+      <div class="numfield"><span>Dive onset τ (s)</span>
+        <div class="row"><input type="number" id="tFrom" value="0" step="0.01" min="0" aria-label="Dive onset from"><em>to</em><input type="number" id="tTo" value="1" step="0.01" min="0" aria-label="Dive onset to"></div></div>
+      <div class="numfield"><span>Dive step (s)</span>
+        <div class="row"><input type="number" id="tStep" value="0.05" step="0.01" min="0.005" aria-label="Dive onset step"></div></div>
+      <div class="numfield"><span>Lift-off point x₀ (m)</span>
+        <div class="row"><input type="number" id="tx0" value="6" step="0.05" min="0" max="19.5" aria-label="Lift-off point for trials"></div></div>
+    </div>
+    <div class="actions">
+      <button class="btn primary" id="runBtn" type="button">Run trials</button>
+      <button class="btn" id="addBtn" type="button">Add current flight</button>
+      <button class="btn" id="exportBtn" type="button" hidden>Export CSV</button>
+      <button class="btn" id="copyBtn" type="button">Copy CSV</button>
+      <button class="btn" id="clearBtn" type="button">Clear trials</button>
+      <span class="count" id="countNote"></span>
+    </div>
+    <div class="msg" id="trialMsg" aria-live="polite"></div>
+    <div class="summary" id="bestSummary" hidden></div>
+
+    <div class="top-wrap" id="topWrap" hidden>
+      <h3>Best five trials</h3>
+      <div class="mini-scroll"><table class="mini"><thead><tr><th class="txt">Rank</th><th class="txt">Trial</th><th>v₀ (m/s)</th><th>τ (s)</th><th class="txt">Lands on</th><th>Landing x (m)</th><th>θ (°)</th><th>Retained (m/s)</th><th>Ratio</th></tr></thead><tbody id="topBody"></tbody></table></div>
+    </div>
+
+    <div class="heat-wrap" id="heatWrap" hidden>
+      <div class="heat-head">
+        <h3>Sweep map</h3>
+        <div class="seg" role="group" aria-label="Colour the map by">
+          <button type="button" data-metric="ratio" aria-pressed="true">Retained ratio</button>
+          <button type="button" data-metric="retained" aria-pressed="false">Retained speed</button>
+          <button type="button" data-metric="theta" aria-pressed="false">Angle mismatch</button>
+          <button type="button" data-metric="xL" aria-pressed="false">Landing x</button>
+        </div>
+      </div>
+      <div class="heat-scroll"><canvas id="heat" aria-label="Map of the sweep: starting speed across, dive onset up"></canvas></div>
+      <div class="legend">
+        <span><span class="ramp" style="display:inline-block;vertical-align:-1px"></span></span>
+        <span id="legendRange"></span>
+        <span><span class="sw" style="background:repeating-linear-gradient(45deg,#EDD5C0 0 3px,#d9bca4 3px 5px)"></span>No lift-off</span>
+        <span><span class="sw" style="background:#B3D9E0"></span>Clears the level</span>
+      </div>
+      <div class="heat-note" id="heatNote">Hover a cell to read it, click to load that flight above.</div>
+    </div>
+
+    <div class="table-scroll" id="tableScroll">
+      <div class="empty" id="emptyNote">No trials yet. Run a sweep or add the current flight.</div>
+      <table id="trialTable" hidden><thead><tr id="thead"></tr></thead><tbody id="tbody"></tbody></table>
+    </div>
+    <textarea class="csv" id="csvBox" hidden readonly aria-label="CSV text to copy"></textarea>
+  </section>
+
+
+
+  <footer>Palette: Crisp Linen, Swimming Pool, Eucalyptus, Lemonade, Limoncello.</footer>
+</main>
+
+<script>
+'use strict';
+/* ---------- constants & terrain ---------- */
+const G = 9.81, DF = 10, MASS = 1, XMAX = 20;
+const SEGS = [
+  {name:'h', x0:0,  x1:3,  a:3.00, b:1.00, sgn: 1, w:3},
+  {name:'i', x0:3,  x1:7,  a:3.50, b:1.50, sgn:-1, w:4},
+  {name:'j', x0:7,  x1:10, a:3.25, b:1.75, sgn: 1, w:3},
+  {name:'k', x0:10, x1:14, a:2.95, b:1.45, sgn:-1, w:4},
+  {name:'l', x0:14, x1:17, a:3.20, b:1.20, sgn: 1, w:3},
+  {name:'m', x0:17, x1:20, a:3.00, b:1.00, sgn:-1, w:3}
+];
+const KEYS = [
+  {L:'A',x:0, y:4,  kind:'peak'},{L:'B',x:3, y:2,  kind:'trough'},
+  {L:'C',x:7, y:5,  kind:'peak'},{L:'D',x:10,y:1.5,kind:'trough'},
+  {L:'E',x:14,y:4.4,kind:'peak'},{L:'F',x:17,y:2,  kind:'trough'},
+  {L:'G',x:20,y:4,  kind:'peak'}
+];
+function segIndex(x){ for(let i=0;i<SEGS.length;i++){ if(x>=SEGS[i].x0 && x<SEGS[i].x1) return i; } return x<0?0:SEGS.length-1; }
+function f(x){ const s=SEGS[segIndex(x)]; return s.a + s.sgn*s.b*Math.cos(Math.PI*(x-s.x0)/s.w); }
+function fp(x){ const s=SEGS[segIndex(x)]; return -s.sgn*s.b*(Math.PI/s.w)*Math.sin(Math.PI*(x-s.x0)/s.w); }
+function fpp(x){ const s=SEGS[segIndex(x)]; const k=Math.PI/s.w; return -s.sgn*s.b*k*k*Math.cos(Math.PI*(x-s.x0)/s.w); }
+function segLabel(x){ const i=segIndex(x); return `${SEGS[i].name}(x), between ${KEYS[i].L} and ${KEYS[i+1].L}`; }
+const deg = r => r*180/Math.PI;
+
+/* ---------- physics ---------- */
+function simulate(v0, tau, x0){
+  const y0=f(x0), m0=fp(x0), alpha=Math.atan(m0);
+  const vx=v0*Math.cos(alpha), vy0=v0*Math.sin(alpha);
+  const yT=y0+vy0*tau-0.5*G*tau*tau, vyT=vy0-G*tau;
+  const st = t => {
+    if(t<=tau) return {x:x0+vx*t, y:y0+vy0*t-0.5*G*t*t, vy:vy0-G*t};
+    const d=t-tau; return {x:x0+vx*t, y:yT+vyT*d-0.5*(G+DF)*d*d, vy:vyT-(G+DF)*d};
+  };
+  const gap = t => { const p=st(t); return p.y-f(p.x); };
+  const r = {v0, tau, x0, y0, alpha, vx, vy0, st, segName:SEGS[segIndex(x0)].name};
+  const curv = fpp(x0), gEff = tau>0?G:G+DF;
+  r.vCrit = curv<0 ? Math.sqrt(gEff/(-curv))/Math.cos(alpha) : Infinity;
+
+  const dt=0.002;
+  if(gap(dt)<=1e-12 || gap(5*dt)<=0){ r.status='stuck'; r.tEnd=0; r.apex=y0; return r; }
+  let t=dt, apex=y0, tHit=null;
+  const tX=(XMAX-x0)/vx;
+  while(t<120){
+    const tn=t+dt, p=st(tn);
+    if(p.y>apex) apex=p.y;
+    if(p.x>=XMAX){
+      if(gap(tX)<=0){ tHit=bisect(gap,t,tX); } else { r.status='cleared'; r.tEnd=tX; }
+      break;
+    }
+    if(p.y-f(p.x)<=0){ tHit=bisect(gap,t,tn); break; }
+    t=tn;
+  }
+  r.apex=apex;
+  if(r.status==='cleared'){
+    const p=st(tX); r.xL=XMAX; r.yL=p.y; r.vyL=p.vy; r.Mbird=p.vy/vx; r.Abird=deg(Math.atan(r.Mbird));
+    r.impact=Math.hypot(vx,p.vy); r.diveApplied=tau<tX; return r;
+  }
+  if(tHit===null){ r.status='cleared'; r.tEnd=tX; return r; }
+  const p=st(tHit);
+  r.status='landed'; r.tEnd=tHit; r.xL=p.x; r.yL=f(p.x); r.vyL=p.vy;
+  r.Mhill=fp(p.x); r.Mbird=p.vy/vx;
+  r.Ahill=deg(Math.atan(r.Mhill)); r.Abird=deg(Math.atan(r.Mbird));
+  r.theta=Math.abs(r.Abird-r.Ahill);
+  r.impact=Math.hypot(vx,p.vy);
+  const along=r.impact*Math.cos(r.theta*Math.PI/180);
+  r.retained=Math.max(0,along); r.ratio=r.retained/r.impact; r.ratioLaunch=r.retained/v0;
+  r.diveApplied=tau<tHit; r.landSeg=segLabel(p.x); r.landSegName=SEGS[segIndex(p.x)].name;
+  return r;
+}
+/* Run-up along the hill before lift-off (visual): starts at the last peak or trough
+   before x0 and uses conservation of energy, v = sqrt(v0^2 + 2g(y0 - y)), floored at 0.5 m/s. */
+function buildRun(r){
+  let start=null; for(const k of KEYS){ if(k.x < r.x0-1e-9) start=k; }
+  r.run=null; r.tRun=0; if(!start) return;
+  const N=300, pts=[]; let t=0, prev=null;
+  for(let i=0;i<=N;i++){
+    const x=start.x+(r.x0-start.x)*i/N, y=f(x);
+    const v=Math.max(0.5,Math.sqrt(Math.max(0,r.v0*r.v0+2*G*(r.y0-y))));
+    if(prev) t+=Math.hypot(x-prev.x,y-prev.y)/((v+prev.v)/2);
+    pts.push({x,y,v,t}); prev={x,y,v};
+  }
+  r.run={from:start.L, fromKind:start.kind, pts}; r.tRun=t;
+}
+function runAt(r,t){
+  const p=r.run.pts; if(t<=0) return p[0]; if(t>=r.tRun) return p[p.length-1];
+  let lo=0, hi=p.length-1; while(hi-lo>1){ const m=(lo+hi)>>1; if(p[m].t<t) lo=m; else hi=m; }
+  const u=(t-p[lo].t)/(p[hi].t-p[lo].t), x=p[lo].x+(p[hi].x-p[lo].x)*u; return {x,y:f(x)};
+}
+function bisect(fn,a,b){ for(let i=0;i<60;i++){ const m=(a+b)/2; if(fn(m)>0) a=m; else b=m; } return (a+b)/2; }
+
+/* ---------- state ---------- */
+const $ = id => document.getElementById(id);
+const state = { v0:10, tau:0.5, x0:6, res:null, animT:null, playing:false, hoverX:null,
+  showFn:true, showTan:true, showGrid:true, playMul:0.5 };
+const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* ---------- scene drawing ---------- */
+const scene=$('scene'), ctx=scene.getContext('2d');
+const XL=-0.95, XR=20.95, YTOP=7.2;
+let W=0,H=0,K=1,DPR=1;
+function sizeScene(){
+  const w=scene.clientWidth||900;
+  DPR=Math.min(window.devicePixelRatio||1,2.5);
+  W=w; K=W/(XR-XL); H=Math.round((YTOP+0.15)*K);
+  scene.style.height=H+'px';
+  scene.width=Math.round(W*DPR); scene.height=Math.round(H*DPR);
+  ctx.setTransform(DPR,0,0,DPR,0,0);
+}
+const PX = x => (x-XL)*K;
+const PY = y => (YTOP-y)*K;
+
+const COL = { sky1:'#9FCCD6', sky2:'#B3D9E0', sky3:'#DCE9E2', linen:'#EDD5C0', linenDeep:'#E2C3A8', edge:'rgba(122,94,70,.45)',
+  lemonade:'#F2D6A1', limon:'#F1A805', limonDeep:'#B97F00', euc:'#92ADA4', eucDeep:'#5F7A71', ink:'#33453F' };
+
+function terrainPath(){
+  ctx.beginPath(); ctx.moveTo(PX(XL),PY(f(XL)));
+  for(let x=XL;x<=XR+0.001;x+=0.02) ctx.lineTo(PX(x),PY(f(x)));
+}
+
+function drawScene(){
+  const r=state.res;
+  ctx.clearRect(0,0,W,H);
+  // sky
+  const sky=ctx.createLinearGradient(0,0,0,H);
+  sky.addColorStop(0,COL.sky1); sky.addColorStop(.55,COL.sky2); sky.addColorStop(1,COL.sky3);
+  ctx.fillStyle=sky; ctx.fillRect(0,0,W,H);
+  // sun
+  const sx=PX(17.6), sy=PY(6.2), sr=0.55*K;
+  const glow=ctx.createRadialGradient(sx,sy,sr*.4,sx,sy,sr*3.2);
+  glow.addColorStop(0,'rgba(242,214,161,.85)'); glow.addColorStop(1,'rgba(242,214,161,0)');
+  ctx.fillStyle=glow; ctx.beginPath(); ctx.arc(sx,sy,sr*3.2,0,Math.PI*2); ctx.fill();
+  ctx.fillStyle=COL.lemonade; ctx.beginPath(); ctx.arc(sx,sy,sr,0,Math.PI*2); ctx.fill();
+  // grid
+  if(state.showGrid){
+    ctx.strokeStyle='rgba(255,255,255,.55)'; ctx.lineWidth=1;
+    for(let x=0;x<=20;x++){ ctx.beginPath(); ctx.moveTo(PX(x)+.5,0); ctx.lineTo(PX(x)+.5,H); ctx.stroke(); }
+    for(let y=1;y<=7;y++){ ctx.beginPath(); ctx.moveTo(0,PY(y)+.5); ctx.lineTo(W,PY(y)+.5); ctx.stroke(); }
+  }
+  // ground
+  ctx.save(); terrainPath(); ctx.lineTo(PX(XR),H); ctx.lineTo(PX(XL),H); ctx.closePath();
+  const gg=ctx.createLinearGradient(0,PY(5),0,H); gg.addColorStop(0,COL.linen); gg.addColorStop(1,COL.linenDeep);
+  ctx.fillStyle=gg; ctx.fill(); ctx.clip();
+  ctx.strokeStyle='rgba(242,214,161,.55)'; ctx.lineWidth=0.34*K;
+  for(let x=XL-8;x<XR+2;x+=0.95){ ctx.beginPath(); ctx.moveTo(PX(x),H); ctx.lineTo(PX(x+7),0); ctx.stroke(); }
+  ctx.restore();
+  // ground edge
+  terrainPath(); ctx.strokeStyle=COL.edge; ctx.lineWidth=2; ctx.stroke();
+  // axes labels
+  if(state.showGrid){
+    ctx.font=`500 ${Math.max(10,Math.round(K*0.27))}px Manrope, system-ui, sans-serif`;
+    ctx.fillStyle='rgba(51,69,63,.62)'; ctx.textAlign='center'; ctx.textBaseline='bottom';
+    for(let x=0;x<=20;x+=2) ctx.fillText(String(x),PX(x),H-4);
+    ctx.textAlign='left'; ctx.textBaseline='middle'; ctx.fillStyle='rgba(51,69,63,.55)';
+    for(let y=1;y<=7;y++) ctx.fillText(y+' m',4,PY(y));
+  }
+  // function names
+  if(state.showFn){
+    ctx.font=`italic ${Math.max(11,Math.round(K*0.32))}px Marcellus, Georgia, serif`;
+    ctx.fillStyle='rgba(95,122,113,.9)'; ctx.textAlign='center'; ctx.textBaseline='middle';
+    for(const s of SEGS){ const mx=(s.x0+s.x1)/2; ctx.fillText(s.name+'(x)',PX(mx),PY(f(mx)-0.62)); }
+  }
+  // letters
+  const lr=Math.max(10,K*0.3);
+  for(const k of KEYS){
+    const cy = k.kind==='peak' ? PY(k.y)-lr-6 : PY(k.y)+lr+6;
+    ctx.beginPath(); ctx.arc(PX(k.x),PY(k.y),3,0,Math.PI*2); ctx.fillStyle=COL.eucDeep; ctx.fill();
+    ctx.beginPath(); ctx.arc(PX(k.x),cy,lr,0,Math.PI*2);
+    ctx.fillStyle='rgba(255,255,255,.78)'; ctx.fill(); ctx.lineWidth=2; ctx.strokeStyle=COL.lemonade; ctx.stroke();
+    ctx.font=`${Math.round(lr*1.15)}px Marcellus, Georgia, serif`; ctx.fillStyle=COL.ink; ctx.textAlign='center'; ctx.textBaseline='middle';
+    ctx.fillText(k.L,PX(k.x),cy+1);
+  }
+  if(!r) return;
+  // lift-off marker
+  ctx.beginPath(); ctx.arc(PX(r.x0),PY(r.y0),6,0,Math.PI*2); ctx.fillStyle='rgba(255,255,255,.9)'; ctx.fill();
+  ctx.lineWidth=2.5; ctx.strokeStyle=COL.limonDeep; ctx.stroke();
+
+  const tNow = state.animT===null ? r.tEnd : Math.min(state.animT,r.tEnd);
+  const tF = Math.max(0,tNow);
+  // run-up along the hill
+  if(r.run){
+    const upTo = tNow<0 ? runAt(r,tNow+r.tRun).x : r.x0;
+    ctx.save(); ctx.lineCap='round'; ctx.lineJoin='round';
+    ctx.setLineDash([5,6]); ctx.lineWidth=2; ctx.strokeStyle='rgba(185,127,0,.45)';
+    ctx.beginPath(); r.run.pts.forEach((q,i)=> i?ctx.lineTo(PX(q.x),PY(q.y)):ctx.moveTo(PX(q.x),PY(q.y))); ctx.stroke();
+    ctx.setLineDash([]); ctx.lineWidth=3; ctx.strokeStyle=COL.limon;
+    ctx.beginPath(); for(const [i,q] of r.run.pts.entries()){ if(q.x>upTo) break; i?ctx.lineTo(PX(q.x),PY(q.y)):ctx.moveTo(PX(q.x),PY(q.y)); }
+    ctx.lineTo(PX(upTo),PY(f(upTo))); ctx.stroke(); ctx.restore();
+  }
+  if(r.status!=='stuck'){
+    // full predicted path, faint
+    drawPath(r,0,r.tEnd,{dash:[5,6],width:2,color:'rgba(185,127,0,.45)'});
+    // flown path
+    const tSplit=Math.min(r.tau,tF);
+    drawPath(r,0,tSplit,{width:3,color:COL.limon});
+    if(tF>r.tau) drawPath(r,r.tau,tF,{width:5.5,color:COL.limon,glow:true});
+    // dive onset marker
+    if(r.tau<r.tEnd){
+      const p=r.st(r.tau), x=PX(p.x), y=PY(p.y), s=6;
+      ctx.save(); ctx.translate(x,y); ctx.rotate(Math.PI/4);
+      ctx.fillStyle='#fff'; ctx.strokeStyle=COL.limonDeep; ctx.lineWidth=2;
+      ctx.fillRect(-s/2,-s/2,s,s); ctx.strokeRect(-s/2,-s/2,s,s); ctx.restore();
+      ctx.font=`italic ${Math.max(11,Math.round(K*0.3))}px Marcellus, Georgia, serif`; ctx.fillStyle=COL.ink;
+      ctx.textAlign='left'; ctx.textBaseline='bottom'; ctx.fillText('τ',x+8,y-4);
+    }
+    // off-screen apex
+    if(r.apex>YTOP-0.05){
+      const label=`▲ peak ${r.apex.toFixed(2)} m`;
+      ctx.font='600 12px Manrope, system-ui, sans-serif';
+      const tw=ctx.measureText(label).width+18;
+      let ax=r.x0; // find x at apex
+      let best=-1; for(let t=0;t<=r.tEnd;t+=r.tEnd/300){ const p=r.st(t); if(p.y>best){best=p.y; ax=p.x;} }
+      const bx=Math.min(Math.max(PX(ax)-tw/2,6),W-tw-6);
+      ctx.fillStyle='rgba(255,255,255,.82)'; roundRect(bx,6,tw,24,12); ctx.fill();
+      ctx.fillStyle=COL.limonDeep; ctx.textAlign='left'; ctx.textBaseline='middle'; ctx.fillText(label,bx+9,18);
+    }
+  }
+  const done = tNow>=r.tEnd-1e-9;
+  // bird
+  let bp, rot, diving=false;
+  if(r.run && tNow<0){ bp=runAt(r,tNow+r.tRun); rot=-Math.atan(fp(bp.x)); }
+  else if(r.status==='stuck'){ bp={x:r.x0,y:r.y0}; rot=-r.alpha; }
+  else { const p=r.st(tF); bp=p; rot=-Math.atan2(p.vy,r.vx); diving=tF>r.tau; }
+  drawBird(PX(bp.x),PY(bp.y),rot,diving);
+  // landing annotations
+  if(done && r.status==='landed'){
+    const lx=PX(r.xL), ly=PY(r.yL), L=1.35;
+    if(state.showTan){
+      const ah=Math.atan(r.Mhill), ab=Math.atan(r.Mbird);
+      ctx.setLineDash([6,5]); ctx.lineWidth=2; ctx.strokeStyle=COL.eucDeep;
+      ctx.beginPath(); ctx.moveTo(PX(r.xL-L*Math.cos(ah)),PY(r.yL-L*Math.sin(ah))); ctx.lineTo(PX(r.xL+L*Math.cos(ah)),PY(r.yL+L*Math.sin(ah))); ctx.stroke();
+      ctx.setLineDash([]); ctx.strokeStyle=COL.limonDeep; ctx.lineWidth=2.5;
+      ctx.beginPath(); ctx.moveTo(PX(r.xL-L*Math.cos(ab)),PY(r.yL-L*Math.sin(ab))); ctx.lineTo(PX(r.xL+0.8*Math.cos(ab)),PY(r.yL+0.8*Math.sin(ab))); ctx.stroke();
+      // arc
+      const rad=0.95*K, a1=-ah, a2=-ab;
+      ctx.beginPath(); ctx.arc(lx,ly,rad,a1,a2,a2<a1); ctx.strokeStyle=COL.ink; ctx.lineWidth=1.5; ctx.stroke();
+      const am=(a1+a2)/2;
+      const tx=lx+Math.cos(am)*(rad+16), ty=ly+Math.sin(am)*(rad+16);
+      const lbl=`θ = ${r.theta.toFixed(1)}°`;
+      ctx.font='600 12.5px Manrope, system-ui, sans-serif';
+      const tw=ctx.measureText(lbl).width+16;
+      ctx.fillStyle='rgba(255,255,255,.85)'; roundRect(tx-tw/2,ty-11,tw,22,11); ctx.fill();
+      ctx.fillStyle=COL.ink; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillText(lbl,tx,ty+.5);
+    }
+    ctx.beginPath(); ctx.arc(lx,ly,5,0,Math.PI*2); ctx.fillStyle=COL.limonDeep; ctx.fill();
+  }
+  // hover
+  if(state.hoverX!==null){
+    const hx=PX(state.hoverX);
+    ctx.setLineDash([3,4]); ctx.strokeStyle='rgba(51,69,63,.45)'; ctx.lineWidth=1;
+    ctx.beginPath(); ctx.moveTo(hx,0); ctx.lineTo(hx,H); ctx.stroke(); ctx.setLineDash([]);
+    ctx.beginPath(); ctx.arc(hx,PY(f(state.hoverX)),4,0,Math.PI*2); ctx.fillStyle=COL.eucDeep; ctx.fill();
+  }
+}
+
+function drawPath(r,t0,t1,o){
+  if(t1<=t0) return;
+  const n=Math.max(8,Math.ceil((t1-t0)/0.004));
+  ctx.save();
+  if(o.glow){ ctx.shadowColor='rgba(241,168,5,.55)'; ctx.shadowBlur=10; }
+  ctx.setLineDash(o.dash||[]); ctx.lineWidth=o.width; ctx.strokeStyle=o.color; ctx.lineCap='round'; ctx.lineJoin='round';
+  ctx.beginPath();
+  for(let i=0;i<=n;i++){ const t=t0+(t1-t0)*i/n, p=r.st(t); if(i===0) ctx.moveTo(PX(p.x),PY(p.y)); else ctx.lineTo(PX(p.x),PY(p.y)); }
+  ctx.stroke(); ctx.restore();
+}
+function roundRect(x,y,w,h,rr){ ctx.beginPath(); ctx.moveTo(x+rr,y); ctx.arcTo(x+w,y,x+w,y+h,rr); ctx.arcTo(x+w,y+h,x,y+h,rr); ctx.arcTo(x,y+h,x,y,rr); ctx.arcTo(x,y,x+w,y,rr); ctx.closePath(); }
+
+function drawBird(x,y,rot,diving){
+  const R=Math.max(10,0.3*K);
+  ctx.save(); ctx.translate(x,y); ctx.rotate(rot); ctx.translate(0,-R*0.8);
+  // shadowy halo
+  ctx.beginPath(); ctx.arc(0,0,R*1.12,0,Math.PI*2); ctx.fillStyle='rgba(255,255,255,.35)'; ctx.fill();
+  // tuft
+  ctx.fillStyle=COL.lemonade;
+  for(const [dx,dy,rr] of [[-0.15,-1.05,.2],[0.12,-1.12,.17],[0.36,-1.02,.14]]){ ctx.beginPath(); ctx.arc(dx*R,dy*R,rr*R,0,Math.PI*2); ctx.fill(); }
+  // body
+  const bg=ctx.createLinearGradient(0,-R,0,R); bg.addColorStop(0,'#A6BFB6'); bg.addColorStop(1,'#7F9C92');
+  ctx.beginPath(); ctx.ellipse(0,0,R*1.08,R,0,0,Math.PI*2); ctx.fillStyle=bg; ctx.fill();
+  // belly
+  ctx.beginPath(); ctx.ellipse(R*0.18,R*0.42,R*0.62,R*0.42,0,0,Math.PI*2); ctx.fillStyle='rgba(237,213,192,.75)'; ctx.fill();
+  // wing
+  ctx.beginPath();
+  if(diving) ctx.ellipse(-R*0.25,R*0.05,R*0.62,R*0.22,-0.15,0,Math.PI*2);
+  else ctx.ellipse(-R*0.3,-R*0.05,R*0.5,R*0.36,-0.6,0,Math.PI*2);
+  ctx.fillStyle=COL.eucDeep; ctx.fill();
+  // beak
+  ctx.beginPath(); ctx.moveTo(R*0.95,-R*0.12); ctx.lineTo(R*1.45,R*0.02); ctx.lineTo(R*0.95,R*0.18); ctx.closePath(); ctx.fillStyle=COL.limon; ctx.fill();
+  // eye
+  ctx.beginPath(); ctx.arc(R*0.5,-R*0.28,R*0.26,0,Math.PI*2); ctx.fillStyle='#fff'; ctx.fill();
+  ctx.beginPath(); ctx.arc(R*0.58,-R*0.26,R*0.12,0,Math.PI*2); ctx.fillStyle=COL.ink; ctx.fill();
+  ctx.restore();
+}
+
+/* ---------- readouts ---------- */
+const fmt=(v,d=2)=> (v===undefined||v===null||!isFinite(v)) ? '–' : v.toFixed(d);
+function setFill(el){ const p=(el.value-el.min)/(el.max-el.min)*100; el.style.setProperty('--fill',p+'%'); }
+
+const nm=(v,d=2)=> (v===undefined||v===null||!isFinite(v)) ? '–' : v.toFixed(d).replace('-','−');
+const par=(v,d=2)=> v<0 ? `(${nm(v,d)})` : nm(v,d);
+
+const trim=v=>{ const t=v.toFixed(2).replace(/\.?0+$/,''); return t==='-0'?'0':t; };
+/* Bird's path as y(x): y = c + b(x − h) − a(x − h)², with a = g/(2vₓ²) before the dive
+   and (g + 10)/(2vₓ²) after it. */
+const sgnTerm=(v,d,body)=>`${v<0?' − ':' + '}${Math.abs(v).toFixed(d)}${body}`;
+function parab(c,b,a,h){
+  const hx = h<0 ? `(x + ${Math.abs(h).toFixed(2)})` : `(x − ${h.toFixed(2)})`;
+  return `y = ${c.toFixed(2)}${Math.abs(b)<5e-4?'':sgnTerm(b,3,hx)}${sgnTerm(-a,3,hx+'²')}`;
+}
+function rangeOf(c,b,a,h,x1,x2){
+  const Y=x=>c+b*(x-h)-a*(x-h)*(x-h); const ys=[Y(x1),Y(x2)];
+  const xv=h+b/(2*a); if(xv>x1 && xv<x2) ys.push(Y(xv));
+  return [Math.min(...ys),Math.max(...ys)];
+}
+const drHTML=(x1,x2,y1,y2)=>`<span><b>Domain</b>${nm(x1,2)} ≤ x ≤ ${nm(x2,2)}</span><span><b>Range</b>${nm(y1,2)} ≤ y ≤ ${nm(y2,2)}</span>`;
+function updatePathFns(r){
+  const pre=$('fnPre'), post=$('fnPost');
+  const none=(el,dr,msg)=>{ el.textContent=msg; el.classList.add('none'); $(dr).innerHTML=''; };
+  pre.classList.remove('none'); post.classList.remove('none');
+  if(r.status==='stuck'){ none(pre,'fnPreDR',"No flight: the bird doesn't lift off here."); none(post,'fnPostDR',"No flight: the bird doesn't lift off here."); return; }
+  const xEnd=r.status==='landed'?r.xL:XMAX;
+  const vx2=r.vx*r.vx, a1=G/(2*vx2), b1=r.vy0/r.vx;
+  if(r.tau<=0){ none(pre,'fnPreDR','The dive starts at lift-off, so there is no flight before the dive.'); }
+  else {
+    const x2=r.diveApplied?r.st(r.tau).x:xEnd;
+    pre.textContent=parab(r.y0,b1,a1,r.x0);
+    const [y1,y2]=rangeOf(r.y0,b1,a1,r.x0,r.x0,x2);
+    $('fnPreDR').innerHTML=drHTML(r.x0,x2,y1,y2);
+  }
+  if(!r.diveApplied){ none(post,'fnPostDR', r.status==='cleared' ? 'The bird clears the level before τ, so there is no dive section.' : 'The bird lands before τ, so there is no dive section.'); return; }
+  const q=r.st(r.tau), a2=(G+DF)/(2*vx2), b2=q.vy/r.vx;
+  post.textContent=parab(q.y,b2,a2,q.x);
+  const [y1,y2]=rangeOf(q.y,b2,a2,q.x,q.x,xEnd);
+  $('fnPostDR').innerHTML=drHTML(q.x,xEnd,y1,y2);
+}
+
+function updateReadouts(){
+  updatePathFns(state.res);
+  const r=state.res, st=$('status');
+  $('v0Val').innerHTML=`${state.v0.toFixed(1)}<small>m/s</small>`;
+  $('tauVal').innerHTML=`${state.tau.toFixed(2)}<small>s</small>`;
+  $('x0Val').innerHTML=`${state.x0.toFixed(2)}<small>m</small>`;
+  document.querySelectorAll('.chip[data-x]').forEach(c=>c.setAttribute('aria-pressed',String(Math.abs(+c.dataset.x-state.x0)<1e-9)));
+  $('x0Hint').textContent=`On ${r.segName}(x): launch angle ${deg(r.alpha).toFixed(1)}°, height ${r.y0.toFixed(2)} m.`+(r.run?` Rides up from ${r.run.fromKind} ${r.run.from}.`:'');
+  $('v0Hint').textContent = isFinite(r.vCrit) ? `Lift-off from here needs v₀ above ${r.vCrit.toFixed(2)} m/s.` : 'The hill is hollow here, so the bird cannot lift off at any speed.';
+
+  // extras
+  $('mAlpha').innerHTML=`${nm(deg(r.alpha),2)}<small>°</small>`;
+  $('mLaunchV').innerHTML=`(${nm(r.vx,2)}, ${nm(r.vy0,2)})<small>m/s</small>`;
+  $('mCrit').innerHTML = isFinite(r.vCrit) ? `${nm(r.vCrit,2)}<small>m/s</small>` : 'None, hill is hollow here';
+  $('mCurv').textContent = nm(fpp(r.x0),3);
+  ['mDive','mTime','mApex','mVsLaunch','mImpact'].forEach(id=>$(id).textContent='–');
+
+  // reset IA tiles
+  ['tPos','tMhill','tMbird','tAng','tTheta','tRet','tRatio'].forEach(id=>$(id).textContent='–');
+  $('tPosNote').textContent=''; $('ratioBar').style.width='0%';
+
+  st.classList.toggle('warn', r.status!=='landed');
+  if(r.status==='stuck'){
+    st.innerHTML = isFinite(r.vCrit)
+      ? `<b>No lift-off.</b> At ${r.v0.toFixed(1)} m/s the bird falls faster than the hill curves away, so it stays on the slope. It needs more than ${r.vCrit.toFixed(2)} m/s here.`
+      : `<b>No lift-off.</b> This part of ${r.segName}(x) curves upwards, so the bird is pressed into the hill at any speed. Try a point nearer a peak.`;
+    $('tauHint').textContent='';
+    $('mForce').innerHTML=`${(MASS*G).toFixed(2)}<small>N</small>`;
+    return;
+  }
+  $('tauHint').textContent = r.diveApplied ? `Dive starts ${r.tau.toFixed(2)} s after lift-off, at x = ${r.st(r.tau).x.toFixed(2)} m.` : `The bird lands before τ, so the dive never starts.`;
+  $('mDive').innerHTML = r.diveApplied ? (()=>{const p=r.st(r.tau); return `(${nm(p.x,2)}, ${nm(p.y,2)})<small>m</small>`;})() : 'Never, lands first';
+  $('mTime').innerHTML=`${nm(r.tEnd,3)}<small>s</small>`;
+  $('mApex').innerHTML=`${nm(r.apex,2)}<small>m</small>`;
+  $('mForce').innerHTML = r.diveApplied ? `${(MASS*(G+DF)).toFixed(2)}<small>N in dive</small>` : `${(MASS*G).toFixed(2)}<small>N, no dive</small>`;
+  if(r.status==='cleared'){
+    st.innerHTML=`<b>Clears the level.</b> The bird is still in the air at x = 20 m, ${r.yL.toFixed(2)} m up, so there is no landing to measure. Try an earlier dive or a slower start.`;
+    return;
+  }
+  st.innerHTML=`<b>Lands on ${r.landSeg}.</b> ${r.theta<5?'Nearly parallel to the slope, so almost all the speed carries on.':r.theta<20?'A fair match with the slope.':r.theta>=90?'It hits the slope so steeply that no speed carries on.':'A poor match with the slope, so a lot of speed is lost.'}`;
+  $('tPos').innerHTML=`(${nm(r.xL,2)}, ${nm(r.yL,2)})<small>m</small>`;
+  $('tPosNote').textContent=`on ${r.landSegName}(x)`;
+  $('tMhill').textContent=nm(r.Mhill,3);
+  $('tMbird').textContent=nm(r.Mbird,3);
+  $('tAng').innerHTML=`<span><em>A<sub>hill</sub></em>${nm(r.Ahill,2)}°</span><span><em>A<sub>bird</sub></em>${nm(r.Abird,2)}°</span>`;
+  $('tTheta').innerHTML=`${nm(r.theta,2)}<small>°</small>`;
+  $('tRet').innerHTML=`${nm(r.retained,2)}<small>m/s</small>`;
+  $('tRatio').textContent=nm(r.ratio,3);
+  $('ratioBar').style.width=(r.ratio*100).toFixed(1)+'%';
+  $('mImpact').innerHTML=`${nm(r.impact,2)}<small>m/s</small>`;
+  $('mVsLaunch').textContent=nm(r.ratioLaunch,3);
+}
+
+function recompute(){
+  state.res=simulate(state.v0,state.tau,state.x0);
+  buildRun(state.res);
+  state.playing=false; state.animT=null;
+  updateReadouts(); drawScene(); syncTransport();
+}
+
+/* ---------- animation ---------- */
+let lastTs=0;
+const canAnimate = r => r && (r.status!=='stuck' || r.run);
+function syncTransport(){
+  const paused = !state.playing && state.animT!==null;
+  $('playIcon').setAttribute('d', state.playing ? 'M2 1h3.6v12H2zM8.4 1H12v12H8.4z' : 'M2 1.2v11.6L12.6 7z');
+  $('playLabel').textContent = state.playing ? 'Pause' : paused && state.animT>-state.res.tRun ? 'Resume' : 'Play flight';
+  $('playBtn').disabled = !canAnimate(state.res);
+}
+function play(){
+  const r=state.res; if(!canAnimate(r)) return;
+  if(reduceMotion){ state.animT=null; drawScene(); syncTransport(); return; }
+  if(state.animT===null || state.animT>=r.tEnd) state.animT=-r.tRun;
+  state.playing=true; lastTs=0; syncTransport();
+  requestAnimationFrame(step);
+}
+function pause(){ state.playing=false; syncTransport(); drawScene(); }
+function reset(){ state.playing=false; state.animT=-state.res.tRun; drawScene(); syncTransport(); }
+function step(ts){
+  if(!state.playing) return;
+  if(!lastTs) lastTs=ts;
+  const dt=Math.min(0.05,(ts-lastTs)/1000); lastTs=ts;
+  state.animT+=dt*state.playMul;
+  if(state.animT>=state.res.tEnd){ state.playing=false; state.animT=null; drawScene(); syncTransport(); return; }
+  drawScene(); requestAnimationFrame(step);
+}
+
+/* ---------- controls ---------- */
+function bindRange(id,key,parse=parseFloat){
+  const el=$(id); setFill(el);
+  el.addEventListener('input',()=>{ state[key]=parse(el.value); setFill(el); recompute(); });
+}
+bindRange('v0','v0'); bindRange('tau','tau'); bindRange('x0','x0');
+function setSlider(id,v){ const el=$(id); el.value=v; setFill(el); }
+document.querySelectorAll('.chip[data-x]').forEach(c=>c.addEventListener('click',()=>{ state.x0=+c.dataset.x; setSlider('x0',state.x0); state.playing=false; recompute(); }));
+$('playBtn').addEventListener('click',()=> state.playing ? pause() : play());
+$('resetBtn').addEventListener('click',reset);
+const sm=$('speedMul'); setFill(sm);
+sm.addEventListener('input',()=>{ state.playMul=+sm.value; $('speedMulVal').textContent=(+sm.value).toFixed(2).replace(/0$/,'')+'×'; setFill(sm); });
+$('tgFn').addEventListener('change',e=>{ state.showFn=e.target.checked; drawScene(); });
+$('tgTan').addEventListener('change',e=>{ state.showTan=e.target.checked; drawScene(); });
+$('tgGrid').addEventListener('change',e=>{ state.showGrid=e.target.checked; drawScene(); });
+
+const chip=$('hoverChip');
+scene.addEventListener('pointermove',e=>{
+  const rect=scene.getBoundingClientRect(); const x=XL+(e.clientX-rect.left)/K;
+  if(x<0||x>20){ state.hoverX=null; chip.hidden=true; drawScene(); return; }
+  state.hoverX=x; drawScene();
+  const m=fp(x);
+  chip.innerHTML=`x = ${x.toFixed(2)} m, f(x) = ${f(x).toFixed(2)} m<br>Gradient ${m.toFixed(3)} (${deg(Math.atan(m)).toFixed(1)}°) on ${SEGS[segIndex(x)].name}(x)`;
+  chip.hidden=false;
+  const stage=scene.closest('.stage').getBoundingClientRect();
+  let left=e.clientX-stage.left+14, top=e.clientY-stage.top+14;
+  if(left+chip.offsetWidth>stage.width-10) left=e.clientX-stage.left-chip.offsetWidth-14;
+  chip.style.left=left+'px'; chip.style.top=top+'px';
+});
+scene.addEventListener('pointerleave',()=>{ state.hoverX=null; chip.hidden=true; drawScene(); });
+
+// Only react to width changes, and redraw on the next frame. Resizing the canvas
+// changes the container's height, so reacting to every notification loops.
+let lastStageW=0, resizeQueued=false;
+new ResizeObserver(entries=>{
+  const w=Math.round(entries[0].contentRect.width);
+  if(w===lastStageW || resizeQueued) return;
+  lastStageW=w; resizeQueued=true;
+  requestAnimationFrame(()=>{ resizeQueued=false; sizeScene(); drawScene(); drawHeat(); });
+}).observe($('stageScroll'));
+
+/* ---------- trials ---------- */
+let trials=[], grid=null, sortKey='n', sortDir=1, heatMetric='ratio', nextN=1;
+const COLS=[
+  ['n','Trial',v=>v, 'txt'],['x0','x₀ (m)',v=>fmt(v,2)],['v0','v₀ (m/s)',v=>fmt(v,2)],['tau','τ (s)',v=>fmt(v,3)],
+  ['status','Outcome',v=>`<span class="pill ${v}">${{landed:'Landed',stuck:'No lift-off',cleared:'Clears level'}[v]}</span>`,'txt'],
+  ['dive','Dive used',v=>v===null?'–':(v?'Yes':'No'),'txt'],
+  ['time','Flight time (s)',v=>fmt(v,3)],['xL','Landing x (m)',v=>fmt(v,3)],['yL','Landing y (m)',v=>fmt(v,3)],
+  ['seg','Lands on',v=>v||'–','txt'],['impact','Impact speed (m/s)',v=>fmt(v,3)],['retained','Retained (m/s)',v=>fmt(v,3)],
+  ['ratio','Retained ratio',v=>fmt(v,4)],['ratioLaunch','Retained ÷ v₀',v=>fmt(v,4)],
+  ['Mhill','M hill',v=>fmt(v,4)],['Ahill','A hill (°)',v=>fmt(v,2)],['Mbird','M bird',v=>fmt(v,4)],['Abird','A bird (°)',v=>fmt(v,2)],['theta','θ (°)',v=>fmt(v,3)]
+];
+function toRow(r){
+  const landed=r.status==='landed';
+  return { n:nextN++, x0:r.x0, v0:r.v0, tau:r.tau, status:r.status,
+    dive: r.status==='stuck'?null:r.diveApplied, time: r.status==='stuck'?null:r.tEnd,
+    xL: landed?r.xL:null, yL: landed?r.yL:null, seg: landed?r.landSegName+'(x)':null,
+    impact: landed?r.impact:null, retained: landed?r.retained:null, ratio: landed?r.ratio:null, ratioLaunch: landed?r.ratioLaunch:null,
+    Mhill: landed?r.Mhill:null, Ahill: landed?r.Ahill:null, Mbird: landed?r.Mbird:null, Abird: landed?r.Abird:null, theta: landed?r.theta:null };
+}
+function range(a,b,s){
+  const out=[]; if(!(s>0)||!isFinite(a)||!isFinite(b)||b<a) return out;
+  const n=Math.floor((b-a)/s+1e-9)+1; for(let i=0;i<n;i++) out.push(Math.round((a+i*s)*1e6)/1e6); return out;
+}
+function readGrid(){
+  const vs=range(+$('vFrom').value,+$('vTo').value,+$('vStep').value);
+  const ts=range(+$('tFrom').value,+$('tTo').value,+$('tStep').value);
+  return {vs,ts,x0:+$('tx0').value};
+}
+function updateCount(){
+  const {vs,ts,x0}=readGrid(), n=vs.length*ts.length;
+  let note = n ? `${vs.length} speeds × ${ts.length} dive times = ${n} trials` : 'Check the ranges: each "to" should be at least its "from", and steps above zero.';
+  if(n>6000) note+=', which is too many. Widen the steps to stay under 6,000.';
+  if(!(x0>=0&&x0<=19.5)) note='Lift-off point should be between 0 and 19.5 m.';
+  $('countNote').textContent=note;
+  $('runBtn').disabled = !n || n>6000 || !(x0>=0&&x0<=19.5);
+}
+['vFrom','vTo','vStep','tFrom','tTo','tStep','tx0'].forEach(id=>$(id).addEventListener('input',updateCount));
+
+$('runBtn').addEventListener('click',()=>{
+  const {vs,ts,x0}=readGrid(); if(!vs.length||!ts.length) return;
+  trials=[]; nextN=1;
+  const cells=[];
+  for(const v of vs){ for(const t of ts){ const row=toRow(simulate(v,t,x0)); trials.push(row); cells.push(row); } }
+  grid={vs,ts,x0,cells};
+  sortKey='n'; sortDir=1;
+  $('trialMsg').textContent=`Ran ${trials.length} trials from x₀ = ${x0.toFixed(2)} m.`;
+  renderTrials();
+});
+$('addBtn').addEventListener('click',()=>{
+  trials.push(toRow(state.res));
+  $('trialMsg').textContent=`Added trial ${nextN-1}: v₀ = ${state.v0.toFixed(1)} m/s, τ = ${state.tau.toFixed(2)} s, x₀ = ${state.x0.toFixed(2)} m.`;
+  renderTrials();
+});
+$('clearBtn').addEventListener('click',()=>{ trials=[]; grid=null; nextN=1; $('trialMsg').textContent='Trials cleared.'; $('csvBox').hidden=true; renderTrials(); });
+
+function bestRow(){
+  let b=null; for(const r of trials){ if(r.status!=='landed') continue;
+    if(!b || r.retained>b.retained+1e-12 || (Math.abs(r.retained-b.retained)<1e-12 && r.theta<b.theta)) b=r; }
+  return b;
+}
+function renderTrials(){
+  const has=trials.length>0;
+  $('trialTable').hidden=!has; $('emptyNote').hidden=has;
+  const b=bestRow();
+  const sum=$('bestSummary');
+  if(b){
+    const landed=trials.filter(r=>r.status==='landed').length, stuck=trials.filter(r=>r.status==='stuck').length, cleared=trials.filter(r=>r.status==='cleared').length;
+    sum.hidden=false;
+    sum.innerHTML=`<b>Best trial: ${b.n}.</b> v₀ = ${b.v0.toFixed(2)} m/s with τ = ${b.tau.toFixed(3)} s from x₀ = ${b.x0.toFixed(2)} m keeps ${b.retained.toFixed(3)} m/s (ratio ${b.ratio.toFixed(4)}, θ = ${b.theta.toFixed(2)}°), landing on ${b.seg} at x = ${b.xL.toFixed(2)} m. ${landed} landed, ${stuck} with no lift-off, ${cleared} cleared the level.`;
+  } else sum.hidden=true;
+  // header
+  $('thead').innerHTML=COLS.map(([k,l,,c])=>`<th scope="col" data-k="${k}" class="${c||''}" ${sortKey===k?`aria-sort="${sortDir>0?'ascending':'descending'}"`:''}>${l}</th>`).join('');
+  const rows=[...trials].sort((a,c)=>{ const x=a[sortKey], y=c[sortKey];
+    if(x===y) return 0; if(x===null||x===undefined) return 1; if(y===null||y===undefined) return -1;
+    return (x>y?1:-1)*sortDir; });
+  $('tbody').innerHTML=rows.map(r=>`<tr data-n="${r.n}" class="${b&&r.n===b.n?'best':''}" tabindex="0">${COLS.map(([k,,fn,c])=>`<td class="${c||''}">${fn(r[k])}</td>`).join('')}</tr>`).join('');
+  const top=trials.filter(r=>r.status==='landed').sort((a,c)=>c.retained-a.retained||a.theta-c.theta).slice(0,5);
+  $('topWrap').hidden=!top.length;
+  $('topBody').innerHTML=top.map((r,i)=>`<tr data-n="${r.n}" tabindex="0"><td class="txt">${i+1}</td><td class="txt">${r.n}</td><td>${fmt(r.v0,2)}</td><td>${fmt(r.tau,3)}</td><td class="txt">${r.seg}</td><td>${fmt(r.xL,2)}</td><td>${fmt(r.theta,2)}</td><td>${fmt(r.retained,3)}</td><td>${fmt(r.ratio,4)}</td></tr>`).join('');
+  $('heatWrap').hidden=!grid || grid.vs.length<2 || grid.ts.length<2;
+  drawHeat();
+}
+$('thead').addEventListener('click',e=>{ const th=e.target.closest('th'); if(!th) return; const k=th.dataset.k;
+  if(sortKey===k) sortDir*=-1; else { sortKey=k; sortDir=(k==='retained'||k==='ratio'||k==='ratioLaunch')?-1:1; } renderTrials(); });
+function loadRow(r){
+  state.v0=Math.min(15,Math.max(1,r.v0)); state.tau=Math.min(2.5,r.tau); state.x0=r.x0;
+  setSlider('v0',state.v0); setSlider('tau',state.tau); setSlider('x0',state.x0);
+  state.playing=false; recompute();
+  scene.scrollIntoView({behavior:reduceMotion?'auto':'smooth',block:'center'});
+  setTimeout(play, reduceMotion?0:450);
+}
+$('tbody').addEventListener('click',e=>{ const tr=e.target.closest('tr'); if(!tr) return; const r=trials.find(t=>t.n===+tr.dataset.n); if(r) loadRow(r); });
+$('topBody').addEventListener('click',e=>{ const tr=e.target.closest('tr'); if(!tr) return; const r=trials.find(t=>t.n===+tr.dataset.n); if(r) loadRow(r); });
+$('tbody').addEventListener('keydown',e=>{ if(e.key!=='Enter') return; const tr=e.target.closest('tr'); if(!tr) return; const r=trials.find(t=>t.n===+tr.dataset.n); if(r) loadRow(r); });
+
+/* heatmap */
+const heat=$('heat'), hctx=heat.getContext('2d');
+let heatGeom=null;
+const RAMP=[[0,[110,139,129]],[.4,[185,201,182]],[.72,[242,214,161]],[1,[241,168,5]]];
+function rampCol(t){ t=Math.max(0,Math.min(1,t)); for(let i=1;i<RAMP.length;i++){ if(t<=RAMP[i][0]){ const [a,ca]=RAMP[i-1],[b,cb]=RAMP[i]; const u=(t-a)/(b-a); return `rgb(${ca.map((c,j)=>Math.round(c+(cb[j]-c)*u)).join(',')})`; } } return 'rgb(241,168,5)'; }
+const METRIC={ ratio:{label:'Retained ratio',better:1,d:3}, retained:{label:'Retained speed (m/s)',better:1,d:2}, theta:{label:'θ (°)',better:-1,d:1}, xL:{label:'Landing x (m)',better:1,d:2} };
+function drawHeat(){
+  if(!grid || $('heatWrap').hidden) return;
+  const w=heat.clientWidth||700, dpr=Math.min(window.devicePixelRatio||1,2.5);
+  const padL=54, padB=40, padT=10, padR=10;
+  const nx=grid.vs.length, ny=grid.ts.length;
+  const cw=(w-padL-padR)/nx; const ch=Math.max(8,Math.min(28,cw*0.8)); const h=padT+ch*ny+padB;
+  heat.style.height=h+'px'; heat.width=Math.round(w*dpr); heat.height=Math.round(h*dpr); hctx.setTransform(dpr,0,0,dpr,0,0);
+  hctx.clearRect(0,0,w,h);
+  const M=METRIC[heatMetric];
+  const vals=grid.cells.filter(c=>c.status==='landed').map(c=>c[heatMetric]);
+  const lo=vals.length?Math.min(...vals):0, hi=vals.length?Math.max(...vals):1;
+  const ink=getComputedStyle(document.documentElement).getPropertyValue('--ink-soft').trim()||'#5E736B';
+  grid.cells.forEach((c,idx)=>{
+    const i=Math.floor(idx/ny), j=idx%ny;
+    const x=padL+i*cw, y=padT+(ny-1-j)*ch;
+    if(c.status==='landed'){ let t=hi>lo?(c[heatMetric]-lo)/(hi-lo):1; if(M.better<0) t=1-t; hctx.fillStyle=rampCol(t); hctx.fillRect(x,y,cw+.5,ch+.5); }
+    else if(c.status==='cleared'){ hctx.fillStyle='#B3D9E0'; hctx.fillRect(x,y,cw+.5,ch+.5); }
+    else { hctx.fillStyle='#EDD5C0'; hctx.fillRect(x,y,cw+.5,ch+.5); hctx.save(); hctx.beginPath(); hctx.rect(x,y,cw,ch); hctx.clip(); hctx.strokeStyle='#d9bca4'; hctx.lineWidth=1.5; for(let s=-ch;s<cw;s+=5){ hctx.beginPath(); hctx.moveTo(x+s,y+ch); hctx.lineTo(x+s+ch,y); hctx.stroke(); } hctx.restore(); }
+  });
+  const b=bestRow();
+  if(b){ const idx=grid.cells.indexOf(b); if(idx>=0){ const i=Math.floor(idx/ny), j=idx%ny; hctx.strokeStyle='#33453F'; hctx.lineWidth=2; hctx.strokeRect(padL+i*cw+1,padT+(ny-1-j)*ch+1,cw-2,ch-2); } }
+  hctx.fillStyle=ink; hctx.font='500 11.5px Manrope, system-ui, sans-serif';
+  hctx.textAlign='center'; hctx.textBaseline='top';
+  const everyX=Math.max(1,Math.ceil(nx/14));
+  grid.vs.forEach((v,i)=>{ if(i%everyX===0) hctx.fillText(String(v),padL+(i+.5)*cw,padT+ny*ch+5); });
+  hctx.fillText('Starting speed v₀ (m/s)',padL+(w-padL-padR)/2,padT+ny*ch+22);
+  hctx.textAlign='right'; hctx.textBaseline='middle';
+  const everyY=Math.max(1,Math.ceil(ny/(ny*ch/18)));
+  grid.ts.forEach((t,j)=>{ if(j%everyY===0) hctx.fillText(String(t),padL-6,padT+(ny-1-j+.5)*ch); });
+  hctx.save(); hctx.translate(12,padT+ny*ch/2); hctx.rotate(-Math.PI/2); hctx.textAlign='center'; hctx.fillText('Dive onset τ (s)',0,0); hctx.restore();
+  heatGeom={padL,padT,cw,ch,nx,ny};
+  $('legendRange').textContent = vals.length ? `${M.label}: ${M.better<0?'worst':'lowest'} ${(M.better<0?hi:lo).toFixed(M.d)} to ${M.better<0?'best':'highest'} ${(M.better<0?lo:hi).toFixed(M.d)}${M.better<0?' (smaller θ is brighter)':''}` : 'No landings in this sweep.';
+}
+function cellAt(e){
+  if(!heatGeom) return null; const rect=heat.getBoundingClientRect(); const {padL,padT,cw,ch,nx,ny}=heatGeom;
+  const i=Math.floor((e.clientX-rect.left-padL)/cw), jj=Math.floor((e.clientY-rect.top-padT)/ch);
+  if(i<0||i>=nx||jj<0||jj>=ny) return null; return grid.cells[i*ny+(ny-1-jj)];
+}
+heat.addEventListener('pointermove',e=>{ const c=cellAt(e); const note=$('heatNote');
+  if(!c){ note.textContent='Hover a cell to read it, click to load that flight above.'; return; }
+  note.textContent = c.status==='landed' ? `v₀ ${c.v0} m/s, τ ${c.tau} s: lands on ${c.seg} at x = ${c.xL.toFixed(2)} m, θ = ${c.theta.toFixed(2)}°, keeps ${c.retained.toFixed(2)} m/s (ratio ${c.ratio.toFixed(3)}).`
+    : c.status==='stuck' ? `v₀ ${c.v0} m/s, τ ${c.tau} s: no lift-off.` : `v₀ ${c.v0} m/s, τ ${c.tau} s: clears the level without landing.`; });
+heat.addEventListener('click',e=>{ const c=cellAt(e); if(c) loadRow(c); });
+document.querySelectorAll('.seg button').forEach(bt=>bt.addEventListener('click',()=>{
+  heatMetric=bt.dataset.metric; document.querySelectorAll('.seg button').forEach(x=>x.setAttribute('aria-pressed',String(x===bt))); drawHeat(); }));
+
+/* CSV */
+function csv(){
+  const head=['trial','liftoff_x_m','v0_m_per_s','tau_s','outcome','dive_used','flight_time_s','landing_x_m','landing_y_m','lands_on','impact_speed_m_per_s','retained_speed_m_per_s','retained_ratio','retained_over_v0','M_hill','A_hill_deg','M_bird','A_bird_deg','theta_deg','gravity_m_per_s2','downforce_m_per_s2','mass_kg'];
+  const n=v=> v===null||v===undefined ? '' : (typeof v==='number'? String(Math.round(v*1e6)/1e6) : v);
+  const lines=[head.join(',')];
+  for(const r of [...trials].sort((a,b)=>a.n-b.n)) lines.push([r.n,r.x0,r.v0,r.tau,r.status,r.dive===null?'':(r.dive?'yes':'no'),r.time,r.xL,r.yL,r.seg,r.impact,r.retained,r.ratio,r.ratioLaunch,r.Mhill,r.Ahill,r.Mbird,r.Abird,r.theta,G,DF,MASS].map(n).join(','));
+  return lines.join('\n')+'\n';
+}
+let downloadsNs=null;
+if(window.claude && typeof window.claude.use==='function'){
+  window.claude.use('downloads').then(ns=>{ downloadsNs=ns; $('exportBtn').hidden=!ns; }).catch(()=>{});
+}
+$('exportBtn').addEventListener('click',async()=>{
+  if(!trials.length){ $('trialMsg').textContent='Nothing to export yet. Run a sweep or add a flight first.'; return; }
+  if(!downloadsNs) return;
+  try{ await downloadsNs.save({filename:'tiny-wings-trials.csv',data:csv()}); $('trialMsg').textContent=`Exported ${trials.length} trials to tiny-wings-trials.csv.`; }
+  catch(err){ const c=err&&err.code;
+    if(c==='declined') $('trialMsg').textContent='Export cancelled.';
+    else if(c==='rate_limited') $('trialMsg').textContent='A save prompt is already open. Finish that one first.';
+    else { $('exportBtn').hidden=true; $('trialMsg').textContent='Export is not available here. Use Copy CSV instead.'; } }
+});
+$('copyBtn').addEventListener('click',async()=>{
+  if(!trials.length){ $('trialMsg').textContent='Nothing to copy yet. Run a sweep or add a flight first.'; return; }
+  const text=csv();
+  try{ await navigator.clipboard.writeText(text); $('trialMsg').textContent=`Copied ${trials.length} trials as CSV. Paste into Excel, Sheets or Numbers.`; $('csvBox').hidden=true; }
+  catch(_){ const box=$('csvBox'); box.value=text; box.hidden=false; box.focus(); box.select(); $('trialMsg').textContent='Copying is blocked here, so the CSV is below and selected. Copy it with Ctrl+C or ⌘C.'; }
+});
+
+/* ---------- start ---------- */
+sizeScene(); recompute(); updateCount(); renderTrials();
+if(document.fonts && document.fonts.ready) document.fonts.ready.then(()=>{ drawScene(); drawHeat(); });
+reset(); setTimeout(play, 600);
+</script>
+</body>
+</html>
